@@ -79,11 +79,11 @@ configs:
       spec-draft-n-max = 3
       cache-type-k = q8_0
       cache-type-v = q8_0
+      n-cpu-moe = 20
       moe-cache-mib = 2048
       fit = off
-      load-mode = mmap
-      lazy-mode = on
+      load-mode = none
       override-tensor = per_layer_token_embd=CPU
-      image-min-tokens = 1024
-      n-cpu-moe = 40
-      load-on-startup = false
+      image-min-tokens = 4096
+      image-max-tokens = 4096
+      load-on-startup = true
