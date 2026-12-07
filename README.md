@@ -45,11 +45,11 @@ Layout quirks that shape the `qwen4` preset:
   n-gram embedding table (BF16, 41 GB; a Q8_0 variant at 21.8 GB exists for tighter disks).
   Instead of the file-2-of-2 symlink dance, the preset loads the table directly with
   `ple = /models/Qwen4-35B-A3B-ngram-BF16.gguf`. The n-gram table and the BF16 token embedding
-  live in **system RAM** (mmap'd), never in VRAM.
-- **Full CPU MoE offload.** `n-cpu-moe = 40` keeps every MoE layer's experts in system RAM
-  (`moe-cache-mib = 2048`); the GPU holds attention, shared experts and the q8_0 KV cache —
-  which is what lets the full 128k context fit. Budget accordingly: this model needs tens of
-  GB of system RAM, and throughput is bounded by system-memory bandwidth.
+  live in **system RAM**, never in VRAM.
+- **Partial CPU MoE offload.** `n-cpu-moe = 20` keeps 20 of the 40 MoE layers' experts in
+  system RAM (`moe-cache-mib = 2048`); the GPU holds the rest plus attention, shared experts
+  and the q8_0 KV cache — which is what lets the full 128k context fit. Budget accordingly:
+  the n-gram table and the offloaded experts live in system RAM.
 - **Vision + MTP.** `mmproj-Qwen4-35B-A3B-BF16.gguf` (0.90 GB) enables image input
   (`no-mmproj-offload = on`); the model's built-in MTP layer powers `spec-type = draft-mtp`
   speculative decoding (34–55% token acceptance, ~1.1–1.3× faster per the model card).
@@ -89,8 +89,9 @@ mv ~/llama-cpp-models/ngram/Qwen4-35B-A3B-ngram-BF16.gguf \
 - **`--models-max 1`.** At most one model is ever loaded. When a request comes in for the
   other model, the router queues it, unloads the idle (least-recently-used) model once its
   in-flight requests finish, and loads the requested one.
-- **`load-on-startup = false`** (all models). Nothing sits in VRAM at boot; the first
-  request to a model pays a one-off load cost.
+- **`load-on-startup`**: `qwen3.5` and `qwen3.8` are lazy (`false`) — nothing sits in VRAM
+  at boot and the first request pays a one-off load cost. `qwen4` is `true`, so it loads at
+  startup; a request for either dense model then evicts it (LRU) and loads on demand.
 
 Optional knobs, if you want them (add to the `command:` list):
 
@@ -111,7 +112,7 @@ device passes, and the `n-gpu-layers` settings (all layers on the GPU for the tw
 models). If model + KV cache don't
 fit, lower the pinned `ctx-size` in `models.ini` — or drop it entirely and let the server
 auto-fit the largest context that fits. The `qwen4` preset instead pins `ctx-size = 131072`
-and buys room by keeping all 40 MoE layers' experts in system RAM.
+and buys room by keeping 20 of the 40 MoE layers' experts in system RAM.
 
 ## Using the API
 
