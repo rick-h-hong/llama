@@ -1,17 +1,17 @@
-# llama.cpp: Qwen3.8-27B (GSQ-RCO) + Qwen3.5-9B on AMD ROCm
+# llama.cpp: Qwen3.8-27B + Qwen3.5-9B + Qwen4-35B-A3B on AMD ROCm
 
-A single [llama.cpp](https://github.com/ggml-org/llama.cpp) server in **router (multi-model) mode** that serves two models over one OpenAI-compatible API:
+A single [llama.cpp](https://github.com/ggml-org/llama.cpp) server in **router (multi-model) mode** that serves three models over one OpenAI-compatible API:
 
 | Request model ID | Model | GGUF | Size | Role |
 | --- | --- | --- | --- | --- |
 | `qwen3.8` (alias `Qwen3.8-gsq-rco`) | [Qwen3.8-27B, GSQ+RCO IQ3_S, with MTP head](https://huggingface.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF) | `Qwen3.8-27B-GSQ-RCO-IQ3_S-mtp.gguf` | 11.8 GB | main coding model — 98k context, MTP speculative decoding |
 | `qwen3.5` (alias `Qwen3.5`) | [Qwen3.5-9B, Q8_0](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF) | `Qwen3.5-9B-Q8_0.gguf` | 9.5 GB | historian for opencode's magic-context — 98k context |
+| `qwen4` (alias `Qwen4`) | [Qwen4-35B-A3B, GSQ+RCO IQ3_XXS](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF) | `Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf` | 15.5 GB (+41 GB n-gram table) | large MoE — 128k context, vision, MTP speculative decoding |
 
-Each model fits in the GPU VRAM on its own, but not both at the same time. The stack is
-configured so only one model is resident at a time: `--models-max 1` makes the router
-unload the idle model and load whichever one a request asks for, automatically. opencode
-talks to the same endpoint for both, just using a different `model` field
-(`qwen3.8` vs `qwen3.5`).
+The stack is configured so only one model is resident at a time: `--models-max 1` makes the
+router unload the idle model and load whichever one a request asks for, automatically. opencode
+talks to the same endpoint for all three, just using a different `model` field
+(`qwen3.8`, `qwen3.5`, `qwen4`).
 
 ## Model notes
 
@@ -27,6 +27,34 @@ draft-mtp` enables speculative decoding from it.
 [unsloth](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF)'s near-lossless 8-bit quantization,
 9.5 GB. Used as the **historian** model for opencode's magic-context.
 
+### Qwen4-35B-A3B (GSQ+RCO IQ3_XXS)
+
+[ISTA Austria DASLab's](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF)
+non-uniform GSQ+RCO quantization of [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B)
+(Apache 2.0): a 35B-parameter MoE with 3B active per token — 256 routed experts per layer
+(8 active + 1 shared) — and hybrid attention (30 Gated DeltaNet linear-attention layers +
+10 sparse-attention layers). The IQ3_XXS build (3.25 bpw, 15.5 GB) recovers **100.2%** of the
+base model's task average over AIME25, GPQA-Diamond, LiveCodeBench v6, Terminal-Bench 2.1 and
+DeepSWE — task-equivalent to the BF16 original. Qwen4 support needs a recent llama.cpp build
+([ggml-org/llama.cpp#33626](https://github.com/ggml-org/llama.cpp/pull/33626)).
+
+Layout quirks that shape the `qwen4` preset:
+
+- **Two-file model.** File 1 holds the quantized weights; file 2 is a 20.5B-parameter n-gram
+  embedding table (BF16, 41 GB; a Q8_0 variant at 21.8 GB exists for tighter disks). llama.cpp
+  resolves `-00001-of-00002`, so the table must sit next to the model under the
+  `...-00002-of-00002.gguf` name (see Download). The n-gram table and the BF16 token embedding
+  live in **system RAM** (mmap'd), never in VRAM.
+- **Partial CPU MoE offload.** `n-cpu-moe = 34` keeps 34 of the 40 MoE layers in system RAM
+  (`moe-cache-mib = 2048`), which is what lets 128k context run alongside the GPU-resident
+  part. Budget accordingly: this model needs tens of GB of system RAM.
+- **Vision + MTP.** `mmproj-Qwen4-35B-A3B-BF16.gguf` (0.90 GB) enables image input
+  (`no-mmproj-offload = on`); the model's built-in MTP layer powers `spec-type = draft-mtp`
+  speculative decoding (34–55% token acceptance, ~1.1–1.3× faster per the model card).
+- **Sampling defaults.** `temp = 1.0`, `top-p = 0.95`, `top-k = 20` are the base model's
+  recommended thinking-mode defaults; `reasoning_effort` (`xhigh`/`high`/`low`/`off`, default
+  `high`) can be set per request.
+
 ## Download
 
 ```sh
@@ -39,6 +67,15 @@ hf download ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF Qwen3.8-27B-GSQ-RCO-IQ3_S-mtp.g
 # historian model (unsloth Q8_0)
 hf download unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q8_0.gguf \
     --local-dir ~/llama-cpp-models
+
+# Qwen4-35B-A3B: IQ3_XXS build + BF16 n-gram table + vision projector
+hf download ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF \
+    --include "*IQ3_XXS*.gguf" "ngram/*BF16*" "mmproj-*" \
+    --local-dir ~/llama-cpp-models
+
+# the n-gram table is the model's "file 2 of 2" — link it under that name
+ln -s ~/llama-cpp-models/ngram/Qwen4-35B-A3B-ngram-BF16.gguf \
+      ~/llama-cpp-models/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00002-of-00002.gguf
 ```
 
 ## How the model swap works
@@ -50,7 +87,7 @@ hf download unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q8_0.gguf \
 - **`--models-max 1`.** At most one model is ever loaded. When a request comes in for the
   other model, the router queues it, unloads the idle (least-recently-used) model once its
   in-flight requests finish, and loads the requested one.
-- **`load-on-startup = false`** (both models). Nothing sits in VRAM at boot; the first
+- **`load-on-startup = false`** (all models). Nothing sits in VRAM at boot; the first
   request to a model pays a one-off load cost.
 
 Optional knobs, if you want them (add to the `command:` list):
@@ -68,9 +105,11 @@ docker compose up -d
 ```
 
 The compose file assumes a ROCm/AMD GPU: the `full-rocm` image, `/dev/kfd` and `/dev/dri`
-device passes, and `n-gpu-layers = 999` (all layers on the GPU). If model + KV cache don't
-fit, lower the pinned `c =` value in `models.ini` — or drop it entirely and let the server
-auto-fit the largest context that fits.
+device passes, and the `n-gpu-layers` settings (all layers on the GPU for the two dense
+models). If model + KV cache don't
+fit, lower the pinned context (`c` / `ctx-size`) in `models.ini` — or drop it entirely and let the server
+auto-fit the largest context that fits. The `qwen4` preset instead pins `ctx-size = 131072`
+and buys room by keeping 34 MoE layers in system RAM.
 
 ## Using the API
 
