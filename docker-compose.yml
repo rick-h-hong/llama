@@ -88,5 +88,5 @@ configs:
       override-tensor = per_layer_token_embd=CPU
       image-min-tokens = 1024
       image-max-tokens = 4096
-      load-on-startup = true
+      load-on-startup = false
 
