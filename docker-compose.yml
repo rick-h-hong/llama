@@ -39,16 +39,16 @@ configs:
       model = /models/Qwen3.5-9B-Q8_0.gguf
       alias = Qwen3.5
       ctx-size = 98304
-      n-gpu-layers = 999
+      n-gpu-layers = 99
       jinja = true
       reasoning = off
       load-on-startup = false
 
       [qwen3.8]
       model = /models/Qwen3.8-27B-GSQ-RCO-IQ3_S-mtp.gguf
-      alias = Qwen3.8-gsq-rco
+      alias = Qwen3.8
       ctx-size = 98304
-      n-gpu-layers = 999
+      n-gpu-layers = 99
       flash-attn = on
       cache-type-k = q4_0
       cache-type-v = q4_0
@@ -81,9 +81,12 @@ configs:
       cache-type-v = q8_0
       n-cpu-moe = 20
       moe-cache-mib = 2048
+      jinja = true
+      parallel = 1
       fit = off
       load-mode = none
       override-tensor = per_layer_token_embd=CPU
-      image-min-tokens = 4096
+      image-min-tokens = 1024
       image-max-tokens = 4096
       load-on-startup = true
+
