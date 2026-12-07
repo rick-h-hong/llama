@@ -89,9 +89,8 @@ mv ~/llama-cpp-models/ngram/Qwen4-35B-A3B-ngram-BF16.gguf \
 - **`--models-max 1`.** At most one model is ever loaded. When a request comes in for the
   other model, the router queues it, unloads the idle (least-recently-used) model once its
   in-flight requests finish, and loads the requested one.
-- **`load-on-startup`**: `qwen3.5` and `qwen3.8` are lazy (`false`) — nothing sits in VRAM
-  at boot and the first request pays a one-off load cost. `qwen4` is `true`, so it loads at
-  startup; a request for either dense model then evicts it (LRU) and loads on demand.
+- **`load-on-startup = false`** (all models). Nothing sits in VRAM at boot; the first
+  request to a model pays a one-off load cost.
 
 Optional knobs, if you want them (add to the `command:` list):
 
