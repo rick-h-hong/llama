@@ -1,17 +1,15 @@
-# llama.cpp: Qwen3.8-27B + Qwen3.5-9B + Qwen4-35B-A3B on AMD ROCm
+# llama.cpp: Qwen3.8-27B + Qwen4-35B-A3B on AMD ROCm
 
-A single [llama.cpp](https://github.com/ggml-org/llama.cpp) server in **router (multi-model) mode** that serves three models over one OpenAI-compatible API:
+A single [llama.cpp](https://github.com/ggml-org/llama.cpp) server in **router (multi-model) mode** that serves two models over one OpenAI-compatible API:
 
 | Request model ID | Model | GGUF | Size | Role |
 | --- | --- | --- | --- | --- |
-| `qwen3.8` (alias `Qwen3.8-gsq-rco`) | [Qwen3.8-27B, GSQ+RCO IQ3_S, with MTP head](https://huggingface.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF) | `Qwen3.8-27B-GSQ-RCO-IQ3_S-mtp.gguf` | 11.8 GB | main coding model — 98k context, MTP speculative decoding |
-| `qwen3.5` (alias `Qwen3.5`) | [Qwen3.5-9B, Q8_0](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF) | `Qwen3.5-9B-Q8_0.gguf` | 9.5 GB | historian for opencode's magic-context — 98k context |
-| `qwen4` (alias `Qwen4`) | [Qwen4-35B-A3B, GSQ+RCO IQ3_S](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF) | `Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf` | 16.6 GB (+41 GB n-gram table) | large MoE — 128k context, vision, MTP speculative decoding |
+| `qwen3.8` (alias `Qwen3.8`) | [Qwen3.8-27B, GSQ+RCO IQ3_S, with MTP head](https://huggingface.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF) | `Qwen3.8-27B-GSQ-RCO-IQ3_S-mtp.gguf` | 11.8 GB | main coding model — 98k context, MTP speculative decoding |
+| `qwen4` (alias `Qwen4`) | [Qwen4-35B-A3B, GSQ+RCO IQ3_XXS](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF) | `Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf` | 15.5 GB (+41 GB n-gram table) | large MoE — 128k context, vision, MTP speculative decoding |
 
 The stack is configured so only one model is resident at a time: `--models-max 1` makes the
 router unload the idle model and load whichever one a request asks for, automatically. opencode
-talks to the same endpoint for all three, just using a different `model` field
-(`qwen3.8`, `qwen3.5`, `qwen4`).
+talks to the same endpoint for both, just using a different `model` field (`qwen3.8`, `qwen4`).
 
 ## Model notes
 
@@ -22,21 +20,15 @@ Non-uniform GSQ+RCO quantization from ISTA Austria's [DASLab](https://huggingfac
 carries the model's Multi-Token Prediction head (15 tensors, ~0.3% of the file); `spec-type
 draft-mtp` enables speculative decoding from it.
 
-### Qwen3.5-9B (Q8_0)
-
-[unsloth](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF)'s near-lossless 8-bit quantization,
-9.5 GB. Used as the **historian** model for opencode's magic-context.
-
-### Qwen4-35B-A3B (GSQ+RCO IQ3_S)
+### Qwen4-35B-A3B (GSQ+RCO IQ3_XXS)
 
 [ISTA Austria DASLab's](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF)
 non-uniform GSQ+RCO quantization of [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B)
 (Apache 2.0): a 35B-parameter MoE with 3B active per token — 256 routed experts per layer
 (8 active + 1 shared) — and hybrid attention (30 Gated DeltaNet linear-attention layers +
-10 sparse-attention layers). The IQ3_S build (3.50 bpw, 16.6 GB) recovers **98.4%** of the
+10 sparse-attention layers). The IQ3_XXS build (3.25 bpw, 15.5 GB) recovers **100.2%** of the
 base model's task average over AIME25, GPQA-Diamond, LiveCodeBench v6, Terminal-Bench 2.1 and
-DeepSWE — within measurement noise of the IQ3_XXS build's 100.2%, per the model card.
-Qwen4 support needs a recent llama.cpp build
+DeepSWE — task-equivalent to the BF16 original. Qwen4 support needs a recent llama.cpp build
 ([ggml-org/llama.cpp#33626](https://github.com/ggml-org/llama.cpp/pull/33626)).
 
 Layout quirks that shape the `qwen4` preset:
@@ -46,7 +38,7 @@ Layout quirks that shape the `qwen4` preset:
   Instead of the file-2-of-2 symlink dance, the preset loads the table directly with
   `ple = /models/Qwen4-35B-A3B-ngram-BF16.gguf`. The n-gram table and the BF16 token embedding
   live in **system RAM**, never in VRAM.
-- **Partial CPU MoE offload.** `n-cpu-moe = 20` keeps 20 of the 40 MoE layers' experts in
+- **Partial CPU MoE offload.** `n-cpu-moe = 18` keeps 18 of the 40 MoE layers' experts in
   system RAM (`moe-cache-mib = 2048`); the GPU holds the rest plus attention, shared experts
   and the q8_0 KV cache — which is what lets the full 128k context fit. Budget accordingly:
   the n-gram table and the offloaded experts live in system RAM.
@@ -60,24 +52,20 @@ Layout quirks that shape the `qwen4` preset:
 ## Download
 
 ```sh
-mkdir -p ~/llama-cpp-models
+mkdir -p /mnt/data/llm_models
 
 # main coding model (ISTA Austria DASLab GSQ+RCO, MTP build)
 hf download ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF Qwen3.8-27B-GSQ-RCO-IQ3_S-mtp.gguf \
-    --local-dir ~/llama-cpp-models
+    --local-dir /mnt/data/llm_models
 
-# historian model (unsloth Q8_0)
-hf download unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q8_0.gguf \
-    --local-dir ~/llama-cpp-models
-
-# Qwen4-35B-A3B: IQ3_S build + BF16 n-gram table + vision projector
+# Qwen4-35B-A3B: IQ3_XXS build + BF16 n-gram table + vision projector
 hf download ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF \
-    --include "*IQ3_S*.gguf" "ngram/*BF16*" "mmproj-*" \
-    --local-dir ~/llama-cpp-models
+    --include "*IQ3_XXS*.gguf" "ngram/*BF16*" "mmproj-*" \
+    --local-dir /mnt/data/llm_models
 
 # the preset loads the n-gram table via `ple` from the top of the models dir
-mv ~/llama-cpp-models/ngram/Qwen4-35B-A3B-ngram-BF16.gguf \
-   ~/llama-cpp-models/Qwen4-35B-A3B-ngram-BF16.gguf
+mv /mnt/data/llm_models/ngram/Qwen4-35B-A3B-ngram-BF16.gguf \
+   /mnt/data/llm_models/Qwen4-35B-A3B-ngram-BF16.gguf
 ```
 
 ## How the model swap works
@@ -89,8 +77,9 @@ mv ~/llama-cpp-models/ngram/Qwen4-35B-A3B-ngram-BF16.gguf \
 - **`--models-max 1`.** At most one model is ever loaded. When a request comes in for the
   other model, the router queues it, unloads the idle (least-recently-used) model once its
   in-flight requests finish, and loads the requested one.
-- **`load-on-startup = false`** (all models). Nothing sits in VRAM at boot; the first
-  request to a model pays a one-off load cost.
+- **`load-on-startup`**: `qwen3.8` is lazy (`false`) — nothing sits in VRAM at boot and the
+  first request pays a one-off load cost. `qwen4` is `true`, so it is resident from startup;
+  a request for `qwen3.8` evicts it (LRU) and loads on demand.
 
 Optional knobs, if you want them (add to the `command:` list):
 
@@ -102,16 +91,15 @@ Optional knobs, if you want them (add to the `command:` list):
 ## Running
 
 ```sh
-export LLAMA_MODELS=~/llama-cpp-models   # where the GGUF files live
 docker compose up -d
 ```
 
 The compose file assumes a ROCm/AMD GPU: the `full-rocm` image, `/dev/kfd` and `/dev/dri`
-device passes, and the `n-gpu-layers` settings (all layers on the GPU for the two dense
-models). If model + KV cache don't
-fit, lower the pinned `ctx-size` in `models.ini` — or drop it entirely and let the server
-auto-fit the largest context that fits. The `qwen4` preset instead pins `ctx-size = 131072`
-and buys room by keeping 20 of the 40 MoE layers' experts in system RAM.
+device passes, and a read-only mount of `/mnt/data/llm_models` (host) at `/models`
+(container). If model + KV cache don't fit, lower the pinned `ctx-size` in `models.ini` — or
+drop it entirely and let the server auto-fit the largest context that fits. The `qwen4`
+preset instead pins `ctx-size = 131072` and buys room by keeping 18 of the 40 MoE layers'
+experts in system RAM.
 
 ## Using the API
 
@@ -130,14 +118,14 @@ curl http://localhost:11434/v1/chat/completions \
 - Force a swap on demand:
   ```sh
   curl -X POST http://localhost:11434/models/load \
-    -H 'Content-Type: application/json' -d '{"model": "qwen3.5"}'
+    -H 'Content-Type: application/json' -d '{"model": "qwen3.8"}'
 
   curl -X POST http://localhost:11434/models/unload \
-    -H 'Content-Type: application/json' -d '{"model": "qwen3.8"}'
+    -H 'Content-Type: application/json' -d '{"model": "qwen4"}'
   ```
 
 ## Environment
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `LLAMA_MODELS` | `~/llama-cpp-models` | Host directory with the GGUF files, mounted read-only at `/models` |
+The GGUF files live in `/mnt/data/llm_models` on the host, mounted read-only at `/models`
+inside the container — the path is hardcoded in [`docker-compose.yml`](docker-compose.yml),
+so no `LLAMA_MODELS` env var is needed.
