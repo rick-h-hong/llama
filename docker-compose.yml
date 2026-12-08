@@ -6,6 +6,7 @@ services:
     ports:
       - "11434:11434"
     volumes:
+      # Change to the directory holding your GGUF models (mounted read-only at /models).
       - /mnt/data/llm_models:/models:ro
     devices:
       - /dev/kfd:/dev/kfd
@@ -70,6 +71,12 @@ configs:
       fit = off
       load-mode = none
       lazy-mode = off
+      # Low-RAM mode: with less than ~64 GB of system RAM, uncomment the two lines below
+      # to page the 41 GB n-gram table in from disk on demand instead of keeping it
+      # resident. They override the lines above (later keys win), and lazy-mode
+      # requires mmap, so both must be set together.
+      # load-mode = mmap
+      # lazy-mode = auto
       override-tensor = per_layer_token_embd=CPU
       image-min-tokens = 1024
       image-max-tokens = 4096
