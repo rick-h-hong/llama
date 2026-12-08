@@ -3,19 +3,14 @@ services:
     image: ghcr.io/ggml-org/llama.cpp:full-rocm
     container_name: llama.cpp
     restart: unless-stopped
-
     ports:
       - "11434:11434"
-
     volumes:
-      - ${LLAMA_MODELS:-${HOME}/llama-cpp-models}:/models:ro
-
+      - /mnt/data/llm_models:/models:ro
     devices:
       - /dev/kfd:/dev/kfd
       - /dev/dri:/dev/dri
-
     entrypoint: /app/llama-server
-
     command:
       - --host
       - 0.0.0.0
@@ -25,24 +20,13 @@ services:
       - /run/configs/models.ini
       - --models-max
       - "1"
-
     configs:
       - source: llama-model-presets
         target: /run/configs/models.ini
-
 configs:
   llama-model-presets:
     content: |
       version = 1
-
-      [qwen3.5]
-      model = /models/Qwen3.5-9B-Q8_0.gguf
-      alias = Qwen3.5
-      ctx-size = 98304
-      n-gpu-layers = 99
-      jinja = true
-      reasoning = off
-      load-on-startup = false
 
       [qwen3.8]
       model = /models/Qwen3.8-27B-GSQ-RCO-IQ3_S-mtp.gguf
@@ -61,7 +45,7 @@ configs:
       load-on-startup = false
 
       [qwen4]
-      model = /models/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf
+      model = /models/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf
       ple = /models/Qwen4-35B-A3B-ngram-BF16.gguf
       mmproj = /models/mmproj-Qwen4-35B-A3B-BF16.gguf
       no-mmproj-offload = on
@@ -79,14 +63,15 @@ configs:
       spec-draft-n-max = 3
       cache-type-k = q8_0
       cache-type-v = q8_0
-      n-cpu-moe = 20
+      n-cpu-moe = 18
       moe-cache-mib = 2048
       jinja = true
       parallel = 1
       fit = off
       load-mode = none
+      lazy-mode = off
       override-tensor = per_layer_token_embd=CPU
       image-min-tokens = 1024
       image-max-tokens = 4096
-      load-on-startup = false
+      load-on-startup = true
 
