@@ -11,6 +11,14 @@ The stack is configured so only one model is resident at a time: `--models-max 1
 router unload the idle model and load whichever one a request asks for, automatically. opencode
 talks to the same endpoint for both, just using a different `model` field (`qwen3.8`, `qwen4`).
 
+## Hardware requirements
+
+| Resource | Minimum | Notes |
+| --- | --- | --- |
+| GPU VRAM | 16 GB | AMD ROCm GPU. `qwen3.8` keeps all 11.8 GB of weights on the GPU (q4_0 KV at 98k context); `qwen4` keeps ~9 GB of IQ3_XXS weights on the GPU — the 18 offloaded MoE layers, the token embedding and the 41 GB n-gram table live in system RAM — plus its q8_0 KV at 128k context. Both fit a 16 GB card. |
+| System RAM | 64 GB | `qwen4`'s BF16 n-gram table is 41 GB and resident in RAM, plus the token embedding (~1 GB) and the offloaded MoE experts. With less RAM, uncomment the `load-mode = mmap` / `lazy-mode = auto` lines in the `qwen4` preset (see the comments in [`docker-compose.yml`](docker-compose.yml)) to page the large tensors in from disk on demand instead. |
+| Disk | ~70 GB | Model files: 11.8 GB (Qwen3.8) + 15.5 GB (Qwen4 IQ3_XXS) + 41 GB (n-gram table) + 0.9 GB (vision projector). |
+
 ## Model notes
 
 ### Qwen3.8-27B (GSQ+RCO IQ3_S)
@@ -52,20 +60,23 @@ Layout quirks that shape the `qwen4` preset:
 ## Download
 
 ```sh
-mkdir -p /mnt/data/llm_models
+# Directory that holds the GGUF models — set this to the host path configured in
+# docker-compose.yml's volumes: (mounted read-only at /models in the container).
+MODELS_DIR=/path/to/your/models
+mkdir -p "$MODELS_DIR"
 
 # main coding model (ISTA Austria DASLab GSQ+RCO, MTP build)
 hf download ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF Qwen3.8-27B-GSQ-RCO-IQ3_S-mtp.gguf \
-    --local-dir /mnt/data/llm_models
+    --local-dir "$MODELS_DIR"
 
 # Qwen4-35B-A3B: IQ3_XXS build + BF16 n-gram table + vision projector
 hf download ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF \
     --include "*IQ3_XXS*.gguf" "ngram/*BF16*" "mmproj-*" \
-    --local-dir /mnt/data/llm_models
+    --local-dir "$MODELS_DIR"
 
 # the preset loads the n-gram table via `ple` from the top of the models dir
-mv /mnt/data/llm_models/ngram/Qwen4-35B-A3B-ngram-BF16.gguf \
-   /mnt/data/llm_models/Qwen4-35B-A3B-ngram-BF16.gguf
+mv "$MODELS_DIR/ngram/Qwen4-35B-A3B-ngram-BF16.gguf" \
+   "$MODELS_DIR/Qwen4-35B-A3B-ngram-BF16.gguf"
 ```
 
 ## How the model swap works
@@ -95,8 +106,8 @@ docker compose up -d
 ```
 
 The compose file assumes a ROCm/AMD GPU: the `full-rocm` image, `/dev/kfd` and `/dev/dri`
-device passes, and a read-only mount of `/mnt/data/llm_models` (host) at `/models`
-(container). If model + KV cache don't fit, lower the pinned `ctx-size` in `models.ini` — or
+device passes, and a read-only mount of the host models directory (path set in the
+compose file's `volumes:`) at `/models` (container). If model + KV cache don't fit, lower the pinned `ctx-size` in `models.ini` — or
 drop it entirely and let the server auto-fit the largest context that fits. The `qwen4`
 preset instead pins `ctx-size = 131072` and buys room by keeping 18 of the 40 MoE layers'
 experts in system RAM.
@@ -126,6 +137,6 @@ curl http://localhost:11434/v1/chat/completions \
 
 ## Environment
 
-The GGUF files live in `/mnt/data/llm_models` on the host, mounted read-only at `/models`
-inside the container — the path is hardcoded in [`docker-compose.yml`](docker-compose.yml),
-so no `LLAMA_MODELS` env var is needed.
+The GGUF files live in the host directory configured in [`docker-compose.yml`](docker-compose.yml)'s
+`volumes:` entry, mounted read-only at `/models` inside the container. Point that host path
+at wherever you put the models (see Download above) — no environment variable is needed.
