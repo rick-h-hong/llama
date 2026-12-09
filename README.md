@@ -42,17 +42,19 @@ DeepSWE — task-equivalent to the BF16 original. Qwen4 support needs a recent l
 Layout quirks that shape the `qwen4` preset:
 
 - **Two-file model.** File 1 holds the quantized weights; file 2 would be a 20.5B-parameter
-  n-gram embedding table (BF16, 41 GB; a Q8_0 variant at 21.8 GB exists for tighter disks).
-  Instead of the file-2-of-2 symlink dance, the preset loads the table directly with
-  `ple = /models/Qwen4-35B-A3B-ngram-BF16.gguf`. The n-gram table and the BF16 token embedding
-  live in **system RAM**, never in VRAM.
+  [n-gram embedding table](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/blob/main/ngram/Qwen4-35B-A3B-ngram-BF16.gguf)
+  (BF16, 41 GB; a [Q8_0 variant](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/blob/main/ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf)
+  at 21.8 GB exists for tighter disks). Instead of the file-2-of-2 symlink dance, the preset
+  loads the table directly with `ple = /models/Qwen4-35B-A3B-ngram-BF16.gguf`. The n-gram table
+  and the BF16 token embedding live in **system RAM**, never in VRAM.
 - **Partial CPU MoE offload.** `n-cpu-moe = 18` keeps 18 of the 40 MoE layers' experts in
   system RAM (`moe-cache-mib = 2048`); the GPU holds the rest plus attention, shared experts
   and the q8_0 KV cache — which is what lets the full 128k context fit. Budget accordingly:
   the n-gram table and the offloaded experts live in system RAM.
-- **Vision + MTP.** `mmproj-Qwen4-35B-A3B-BF16.gguf` (0.90 GB) enables image input
-  (`no-mmproj-offload = on`); the model's built-in MTP layer powers `spec-type = draft-mtp`
-  speculative decoding (34–55% token acceptance, ~1.1–1.3× faster per the model card).
+- **Vision + MTP.** The [vision projector](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/blob/main/mmproj-Qwen4-35B-A3B-BF16.gguf)
+  (`mmproj-Qwen4-35B-A3B-BF16.gguf`, 0.90 GB) enables image input (`no-mmproj-offload = on`);
+  the model's built-in MTP layer powers `spec-type = draft-mtp` speculative decoding
+  (34–55% token acceptance, ~1.1–1.3× faster per the model card).
 - **Sampling defaults.** `temp = 1.0`, `top-p = 0.95`, `top-k = 20` are the base model's
   recommended thinking-mode defaults; `reasoning_effort` (`xhigh`/`high`/`low`/`off`, default
   `high`) can be set per request.
@@ -70,6 +72,8 @@ hf download ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF Qwen3.8-27B-GSQ-RCO-IQ3_S-mtp.g
     --local-dir "$MODELS_DIR"
 
 # Qwen4-35B-A3B: IQ3_XXS build + BF16 n-gram table + vision projector
+#   n-gram table:   https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/blob/main/ngram/Qwen4-35B-A3B-ngram-BF16.gguf
+#   vision projector: https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/blob/main/mmproj-Qwen4-35B-A3B-BF16.gguf
 hf download ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF \
     --include "*IQ3_XXS*.gguf" "ngram/*BF16*" "mmproj-*" \
     --local-dir "$MODELS_DIR"
