@@ -66,21 +66,24 @@ Layout quirks that shape the `qwen4` preset:
 MODELS_DIR=/path/to/your/models
 mkdir -p "$MODELS_DIR"
 
+# Fetch with plain curl from Hugging Face's /resolve/ endpoints — no hf CLI required.
+# -f fails on HTTP errors; -L follows the redirect to the CDN.
+
 # Qwen3.8-27B — the MTP build only (the -mtp file carries the speculative-decoding head;
 # the plain IQ3_S file in the repo is not needed)
-hf download ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF Qwen3.8-27B-GSQ-RCO-IQ3_S-mtp.gguf \
-    --local-dir "$MODELS_DIR"
+curl -fL -o "$MODELS_DIR/Qwen3.8-27B-GSQ-RCO-IQ3_S-mtp.gguf" \
+  "https://huggingface.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF/resolve/main/Qwen3.8-27B-GSQ-RCO-IQ3_S-mtp.gguf"
 
-# Qwen4-35B-A3B — IQ3_XXS weights + BF16 n-gram table + vision projector
+# Qwen4-35B-A3B — IQ3_XXS weights + BF16 n-gram table + vision projector.
+# The n-gram table lands at the top of the models dir, where the preset's `ple` expects it.
 #   n-gram table:     https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/blob/main/ngram/Qwen4-35B-A3B-ngram-BF16.gguf
 #   vision projector: https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/blob/main/mmproj-Qwen4-35B-A3B-BF16.gguf
-hf download ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF \
-    --include "*IQ3_XXS*.gguf" "ngram/*BF16*" "mmproj-*" \
-    --local-dir "$MODELS_DIR"
-
-# the preset loads the n-gram table via `ple` from the top of the models dir
-mv "$MODELS_DIR/ngram/Qwen4-35B-A3B-ngram-BF16.gguf" \
-   "$MODELS_DIR/Qwen4-35B-A3B-ngram-BF16.gguf"
+curl -fL -o "$MODELS_DIR/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf" \
+  "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf"
+curl -fL -o "$MODELS_DIR/Qwen4-35B-A3B-ngram-BF16.gguf" \
+  "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main/ngram/Qwen4-35B-A3B-ngram-BF16.gguf"
+curl -fL -o "$MODELS_DIR/mmproj-Qwen4-35B-A3B-BF16.gguf" \
+  "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main/mmproj-Qwen4-35B-A3B-BF16.gguf"
 ```
 
 ## Running
