@@ -62,17 +62,17 @@ Layout quirks that shape the `qwen4` preset:
 ## Download
 
 ```sh
-# Directory that holds the GGUF models — set this to the host path configured in
-# docker-compose.yml's volumes: (mounted read-only at /models in the container).
+# Set MODELS_DIR to the host path in docker-compose.yml's volumes: (read-only at /models).
 MODELS_DIR=/path/to/your/models
 mkdir -p "$MODELS_DIR"
 
-# main coding model (ISTA Austria DASLab GSQ+RCO, MTP build)
+# Qwen3.8-27B — the MTP build only (the -mtp file carries the speculative-decoding head;
+# the plain IQ3_S file in the repo is not needed)
 hf download ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF Qwen3.8-27B-GSQ-RCO-IQ3_S-mtp.gguf \
     --local-dir "$MODELS_DIR"
 
-# Qwen4-35B-A3B: IQ3_XXS build + BF16 n-gram table + vision projector
-#   n-gram table:   https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/blob/main/ngram/Qwen4-35B-A3B-ngram-BF16.gguf
+# Qwen4-35B-A3B — IQ3_XXS weights + BF16 n-gram table + vision projector
+#   n-gram table:     https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/blob/main/ngram/Qwen4-35B-A3B-ngram-BF16.gguf
 #   vision projector: https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/blob/main/mmproj-Qwen4-35B-A3B-BF16.gguf
 hf download ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF \
     --include "*IQ3_XXS*.gguf" "ngram/*BF16*" "mmproj-*" \
@@ -82,26 +82,6 @@ hf download ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF \
 mv "$MODELS_DIR/ngram/Qwen4-35B-A3B-ngram-BF16.gguf" \
    "$MODELS_DIR/Qwen4-35B-A3B-ngram-BF16.gguf"
 ```
-
-## How the model swap works
-
-- **Router mode.** `llama-server` runs as a router that spawns a child server per model,
-  driven by the preset file `models.ini` (embedded in [`docker-compose.yml`](docker-compose.yml)
-  as a named config and mounted at `/run/configs/models.ini`). Each `[section]` names one
-  model; the section name — plus any `alias =` lines — are the IDs you use in API requests.
-- **`--models-max 1`.** At most one model is ever loaded. When a request comes in for the
-  other model, the router queues it, unloads the idle (least-recently-used) model once its
-  in-flight requests finish, and loads the requested one.
-- **`load-on-startup`**: `qwen3.8` is lazy (`false`) — nothing sits in VRAM at boot and the
-  first request pays a one-off load cost. `qwen4` is `true`, so it is resident from startup;
-  a request for `qwen3.8` evicts it (LRU) and loads on demand.
-
-Optional knobs, if you want them (add to the `command:` list):
-
-- `--sleep-idle-seconds N` — offload the resident model entirely after N idle seconds, so
-  an idle server holds ~0 VRAM (the next request reloads it).
-- `--models-memory-margin N` — keep N MiB free per device when loading; the router unloads
-  LRU models until the new one fits.
 
 ## Running
 
